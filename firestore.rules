@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInVerified() { return request.auth != null && request.auth.token.email_verified == true; }
+    function isValidId(id) { return id is string && id.matches('^[A-Za-z0-9_-]{7}$'); }
+    function validOwner(ownerId) { return ownerId is string && ownerId.size() >= 1 && ownerId.size() <= 128 && ownerId.matches('^[a-zA-Z0-9_-]+$') && signedInVerified() && request.auth.uid == ownerId; }
+    function validPrompt(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 20000
+        && data.charCount is int && data.charCount == data.content.size() && data.charCount >= 1 && data.charCount <= 20000
+        && data.wordCount is int && data.wordCount >= 1 && data.wordCount <= 20000
+        && data.ownerId is string && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+    match /prompts/{promptId} {
+      allow get: if isValidId(promptId);
+      allow list: if signedInVerified() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(promptId) && validOwner(request.resource.data.ownerId)
+        && request.resource.data.keys().hasAll(['title','content','ownerId','charCount','wordCount','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['title','content','ownerId','charCount','wordCount','createdAt','updatedAt'])
+        && validPrompt(request.resource.data)
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if validOwner(resource.data.ownerId) && validOwner(request.resource.data.ownerId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','content','charCount','wordCount','updatedAt'])
+        && request.resource.data.createdAt == resource.data.createdAt && validPrompt(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if validOwner(resource.data.ownerId);
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
