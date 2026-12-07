@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
-        val domain = (project.findProperty("PUBLIC_WEB_DOMAIN") as String? ?: "promptblock.example").removePrefix("https://").trimEnd('/')
+        val domain = (project.findProperty("PUBLIC_WEB_DOMAIN") as String? ?: "share-your-prompt.com").removePrefix("https://").trimEnd('/')
         manifestPlaceholders["PUBLIC_WEB_DOMAIN"] = domain
         resValue("string", "public_web_domain", domain)
     }

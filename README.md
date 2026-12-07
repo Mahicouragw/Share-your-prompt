@@ -6,8 +6,8 @@ Native Android prompt-sharing app (Compose, Firebase Authentication + Cloud Fire
 
 1. Create a Firebase project and Android app with package name `com.promptblock.app`. Enable **Google** in Authentication and create the Firestore database.
 2. Download the Android `google-services.json` into `app/google-services.json` (ignored by Git). Add a Firebase **Web app** to the same project; its web client ID is used by Credential Manager / Google authentication.
-3. Set the public HTTPS domain. For a local build use `./gradlew assembleDebug -PPUBLIC_WEB_DOMAIN=prompts.example.com`. The domain value is the host only, without scheme or path. Update the `PUBLIC_WEB_DOMAIN` GitHub Actions repository variable for CI. Shared URLs use `https://<domain>/`.
-4. Publish the app's website / link landing host and `/.well-known/assetlinks.json` containing your Android package name and the release signing certificate SHA-256 fingerprint. A web site or redirect handler must also serve URLs and decode `?d=` links; this repository contains the Android client, not a web deployment.
+3. Set `PUBLIC_WEB_DOMAIN` to `share-your-prompt.com` (host only, without `https://` or a path). The Gradle default and workflow fallback use this value. Configure the Firebase Web app in `web/firebase-config.js` (or the GitHub Actions `FIREBASE_WEB_CONFIG` secret) so browser visitors can resolve `?p=` short links. Shared links use `https://share-your-prompt.com/`.
+4. The repository now includes a static web landing page (`index.html`) for encoded `?d=` links and Firestore `?p=` links. Deploy it as a Vercel static project. The Vercel project and `share-your-prompt.com` domain have been added to the connected Vercel account, but DNS still needs to be pointed there; Vercel currently recommends apex A records `216.198.79.1` and `64.29.17.1` (or its alternate `76.76.21.21`) and `cname.vercel-dns.com` as the CNAME target where applicable. Use the exact current records in your Vercel domain settings. Add `/.well-known/assetlinks.json` after you have the release SHA-256 certificate fingerprint.
 5. In Firebase project settings, add the Android SHA-1 and SHA-256 fingerprints for your debug and release signing certificates. Google Sign-In requires the corresponding OAuth client configuration. For the Play release, use the Play App Signing certificate fingerprints.
 6. Deploy `firestore.rules` to your Firebase project's Firestore database. These rules intentionally restrict writes and list queries to verified owners.
 
@@ -21,7 +21,7 @@ keytool -genkey -v -keystore promptblock-release.jks -keyalg RSA -keysize 2048 -
 ./gradlew assembleRelease
 ```
 
-Never commit the keystore, passwords, or `google-services.json`. For CI release signing, store the base64 keystore as a GitHub Actions secret along with `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`, then add a signing step/configuration. The current workflow intentionally publishes an unsigned debug APK artifact; release signing is not silently configured.
+Never commit the keystore, passwords, or `google-services.json`. The workflow produces an installable debug APK plus an unsigned release APK. The release APK requires signing before installation/distribution; the workflow does not sign it until a signing configuration and secrets are added.
 
 ## Build
 
@@ -36,4 +36,4 @@ Requires JDK 17 and Android SDK Platform 35 / Build Tools. Run `./gradlew assemb
 
 ## CI
 
-`.github/workflows/build-apk.yml` runs Kotlin compilation and Android lint on pushes and pull requests, assembles a debug APK, and uploads it as `promptblock-debug-apk`. Optionally store the raw `google-services.json` contents in the `GOOGLE_SERVICES_JSON` Actions secret and set the `PUBLIC_WEB_DOMAIN` repository variable.
+`.github/workflows/build-apk.yml` runs Kotlin compilation and Android lint on pushes and pull requests, assembles debug and release APKs, and uploads both as workflow artifacts. Pushing a `v*` tag also creates a GitHub Release with both APK files. The release APK is unsigned unless signing is configured. Optional Actions secrets: `GOOGLE_SERVICES_JSON` (raw Android JSON file contents) and `FIREBASE_WEB_CONFIG` (JavaScript module source exporting `firebaseConfig`). Repository variable: `PUBLIC_WEB_DOMAIN`.
