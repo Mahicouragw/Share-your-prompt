@@ -1,0 +1,55 @@
+name: Android APK
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Configure optional Firebase Android config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
+      - name: Configure optional Firebase web config
+        env:
+          FIREBASE_WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
+        run: |
+          if [ -n "$FIREBASE_WEB_CONFIG" ]; then printf '%s\n' "$FIREBASE_WEB_CONFIG" > web/firebase-config.js; fi
+      - name: Typecheck and lint
+        run: gradle --no-daemon :app:compileDebugKotlin :app:lintDebug -PPUBLIC_WEB_DOMAIN="${{ vars.PUBLIC_WEB_DOMAIN || 'share-your-prompt.com' }}"
+      - name: Assemble installable debug APK
+        run: gradle --no-daemon :app:assembleDebug -PPUBLIC_WEB_DOMAIN="${{ vars.PUBLIC_WEB_DOMAIN || 'share-your-prompt.com' }}"
+      - name: Assemble release APK
+        run: gradle --no-daemon :app:assembleRelease -PPUBLIC_WEB_DOMAIN="${{ vars.PUBLIC_WEB_DOMAIN || 'share-your-prompt.com' }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: promptblock-apks-${{ github.ref_name }}
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            app/build/outputs/apk/debug/*.apk \
+            app/build/outputs/apk/release/*.apk \
+            --title "PromptBlock $GITHUB_REF_NAME" \
+            --generate-notes
